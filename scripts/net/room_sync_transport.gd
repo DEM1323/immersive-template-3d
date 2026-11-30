@@ -3,7 +3,7 @@ class_name RoomSyncTransport
 
 ## Hybrid zero-config sync transport for split Walls + Floor browser deployments.
 ## Simultaneously runs:
-##   1. Same-origin BroadcastChannel (zero server when both windows share a browser profile)
+##   1. Same-origin BroadcastChannel (zero server when windows share a browser profile)
 ##   2. Same-origin WebSocket (/ws) via WebSocketPeer (works across isolated browser profiles,
 ##      embedded kiosk WebViews, different browsers on the same PC, or separate PCs on LAN)
 ## Deduplicates messages received on both transports via monotonically increasing msg_id.
@@ -25,9 +25,7 @@ var _seq_out: int = 0
 var _seen_ids: Dictionary = {}
 var _seen_order: Array[String] = []
 
-# Web BroadcastChannel handles (kept in member vars so JS GC never frees the callback)
-var _bc: Variant = null
-var _bc_callback: Variant = null
+# Web BroadcastChannel state (backed by window.__ephemeralBC + ring queue to avoid JS callback GC quirks)
 var _bc_active: bool = false
 
 # WebSocketPeer state
@@ -64,10 +62,12 @@ func stop() -> void:
 		_ws.close()
 		_ws = null
 	_ws_connected = false
-	if _bc != null:
-		_bc.close()
-		_bc = null
-	_bc_callback = null
+	if _bc_active and OS.has_feature("web"):
+		JavaScriptBridge.eval(
+			"(function(){try{if(window.__ephemeralBC){window.__ephemeralBC.close();window.__ephemeralBC=null;}"
+			+ "window.__ephemeralBCQueue=[];}catch(e){}})()",
+			true,
+		)
 	_bc_active = false
 	set_process(false)
 
@@ -77,7 +77,11 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
-	if not enable_network or ws_url.is_empty():
+	if not enable_network:
+		return
+	if _bc_active:
+		_poll_broadcast_channel()
+	if ws_url.is_empty():
 		return
 	if _ws == null:
 		_ws_reconnect_timer -= delta
@@ -116,8 +120,12 @@ func send_message(payload: Dictionary) -> void:
 	var json_text := JSON.stringify(envelope)
 	message_sent_json.emit(json_text)
 
-	if _bc != null and _bc_active:
-		_bc.postMessage(json_text)
+	if _bc_active and OS.has_feature("web"):
+		JavaScriptBridge.eval(
+			"(function(m){try{if(window.__ephemeralBC)window.__ephemeralBC.postMessage(m);}catch(e){}})(%s)"
+			% JSON.stringify(json_text),
+			true,
+		)
 	if _ws != null and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		_ws.send_text(json_text)
 
@@ -144,26 +152,42 @@ func get_status_summary() -> String:
 func _setup_broadcast_channel() -> void:
 	if not OS.has_feature("web"):
 		return
-	var has_bc: Variant = JavaScriptBridge.eval("typeof BroadcastChannel !== 'undefined'", true)
-	if has_bc != true:
-		return
 	var channel_name := "%s:%s" % [RoomRole.DEFAULT_CHANNEL, room_id]
-	_bc = JavaScriptBridge.create_object("BroadcastChannel", channel_name)
-	if _bc == null:
-		return
-	_bc_callback = JavaScriptBridge.create_callback(_on_bc_message)
-	_bc.onmessage = _bc_callback
-	_bc_active = true
-	peer_connected.emit("broadcast_channel")
+	var js_init := (
+		"(function(ch){try{"
+		+ "if(typeof BroadcastChannel==='undefined')return '';"
+		+ "if(window.__ephemeralBC){try{window.__ephemeralBC.close();}catch(e){}}"
+		+ "window.__ephemeralBCQueue=[];"
+		+ "var bc=new BroadcastChannel(ch);"
+		+ "bc.onmessage=function(ev){"
+		+ "if(ev&&typeof ev.data==='string'){window.__ephemeralBCQueue.push(ev.data);"
+		+ "if(window.__ephemeralBCQueue.length>128)window.__ephemeralBCQueue.shift();}"
+		+ "};"
+		+ "window.__ephemeralBC=bc;"
+		+ "return 'ok';"
+		+ "}catch(e){return '';}})(%s)" % JSON.stringify(channel_name)
+	)
+	var result: Variant = JavaScriptBridge.eval(js_init, true)
+	if result != null and str(result) == "ok":
+		_bc_active = true
+		peer_connected.emit("broadcast_channel")
 
 
-func _on_bc_message(args: Array) -> void:
-	if args.is_empty():
+func _poll_broadcast_channel() -> void:
+	var batch: Variant = JavaScriptBridge.eval(
+		"(function(){var q=window.__ephemeralBCQueue;if(!q||!q.length)return '';"
+		+ "var out=JSON.stringify(q);q.length=0;return out;})()",
+		true,
+	)
+	if batch == null:
 		return
-	var ev: Variant = args[0]
-	if ev == null:
+	var batch_str := str(batch)
+	if batch_str.is_empty():
 		return
-	_handle_raw_json(str(ev.data))
+	var parsed: Variant = JSON.parse_string(batch_str)
+	if parsed is Array:
+		for item in parsed as Array:
+			_handle_raw_json(str(item))
 
 
 func _connect_websocket() -> void:
