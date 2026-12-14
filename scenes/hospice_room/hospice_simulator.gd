@@ -2,8 +2,12 @@ extends "res://scenes/projection_simulator/projection_simulator.gd"
 
 const Cube := preload("res://scenes/hospice_room/hospice_cube.gd")
 
+const MOUSE_POINTER := -2
+
 var _cube: Cube
 var _feedback: Label
+var _tap_start := Vector2.ZERO
+var _pointer := -1
 
 
 func _ready() -> void:
@@ -48,7 +52,7 @@ func _configure_controls() -> void:
 	_panel.add_child(actions)
 	_button("Save view", _save_view, actions)
 	_button("Reset", _reset_view, actions)
-	_button("Headwall", _face_headwall, actions)
+	_button("Window", _face_window, actions)
 	_feedback = Label.new()
 	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_feedback.text = "Affects all four wall feeds."
@@ -56,6 +60,7 @@ func _configure_controls() -> void:
 	_heading("Observer")
 	super()
 	_corner_choice.add_item("Headwall")
+	_corner_choice.add_item("Window")
 	for spin in _inputs.values():
 		spin.custom_minimum_size.x = 122
 	_inputs["distance"].step = 0.0001
@@ -70,15 +75,24 @@ func _face_headwall() -> void:
 	_update_status()
 
 
+func _face_window() -> void:
+	_room.observer.rotation = Vector3(0, -PI / 2, 0)
+	_corner_choice.select(Room.CORNERS.size() + 1)
+	_update_floor_status()
+	_update_status()
+
+
 func _select_corner(index: int) -> void:
-	if _cube and index == Room.CORNERS.size():
+	if _cube and index == Room.CORNERS.size() + 1:
+		_face_window()
+	elif _cube and index == Room.CORNERS.size():
 		_face_headwall()
 	else:
 		super(index)
 
 
 func _update_floor_status() -> void:
-	if _cube and _corner_choice.selected == Room.CORNERS.size():
+	if _cube and _corner_choice.selected >= Room.CORNERS.size():
 		_floor_status.text = "Select a corner to compare floor heights."
 	else:
 		super()
@@ -118,3 +132,59 @@ func _set_wall(value: float) -> void:
 	super(value)
 	if _cube:
 		_cube.apply_view(false)
+
+
+func _look_input(event: InputEvent) -> void:
+	super(event)
+	if not _cube or event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_pointer_event(MOUSE_POINTER, event.position, event.pressed, event.canceled)
+	elif event is InputEventScreenTouch:
+		_pointer_event(event.index, event.position, event.pressed, event.canceled)
+	elif event is InputEventMouseMotion and _pointer == MOUSE_POINTER:
+		_check_drag(event.position)
+	elif event is InputEventScreenDrag and _pointer == event.index:
+		_check_drag(event.position)
+
+
+func _check_drag(point: Vector2) -> void:
+	if point.distance_to(_tap_start) > 8.0:
+		_pointer = -1
+
+
+func _pointer_event(id: int, point: Vector2, down: bool, canceled: bool) -> void:
+	if down:
+		if _pointer == -1 or _pointer == id:
+			_pointer = id
+			_tap_start = point
+	elif _pointer == id:
+		_pointer = -1
+		if not canceled and point.distance_to(_tap_start) <= 8.0:
+			_tap_projected_wall(point)
+
+
+func _tap_projected_wall(point: Vector2) -> void:
+	# First intersect the observer ray with the physical screen. Then use the
+	# active feed's cropped projection to raycast in the separate source world.
+	var origin := _room.observer.project_ray_origin(point)
+	var direction := _room.observer.project_ray_normal(point)
+	for index in Room.WALLS.size():
+		var wall := _room._wall_meshes[index]
+		var plane := Plane(wall.global_basis.z, wall.global_position)
+		var hit: Variant = plane.intersects_ray(origin, direction)
+		if hit == null:
+			continue
+		var local := wall.to_local(hit)
+		var size := (wall.mesh as QuadMesh).size
+		var uv := Vector2(0.5 + local.x / size.x, 0.5 - local.y / size.y)
+		if not Rect2(Vector2.ZERO, Vector2.ONE).has_point(uv):
+			continue
+		var eye := _room._active_camera(index).global_position
+		var ray := _room._screen_ray(index, uv)
+		var query := PhysicsRayQueryParameters3D.create(eye, eye + ray * 30.0)
+		var world := _room._active_camera(index).get_world_3d()
+		var target := world.direct_space_state.intersect_ray(query)
+		if target.get("collider") is ImmersiveInteractable3D:
+			target.collider.trigger_tap(target.position, index)
+		return

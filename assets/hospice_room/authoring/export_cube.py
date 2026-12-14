@@ -35,8 +35,9 @@ scene.render.use_persistent_data = True
 scene.render.image_settings.color_mode = 'RGB'
 scene.render.resolution_x = 1024 if preview else 1920
 scene.render.resolution_y = 576 if preview else 1080
-scene.render.filepath = str(ROOT / ('Proof.png' if preview else 'HospiceCube.png'))
-bpy.ops.render.render(write_still=True)
+if 'geometry-only' not in sys.argv:
+    scene.render.filepath = str(ROOT / ('Proof.png' if preview else 'HospiceCube.png'))
+    bpy.ops.render.render(write_still=True)
 
 # Each group retains all its evaluated bevels, profiles and curves. Only lighting is
 # flattened. Keep the large inner faces on separate maps for texture resolution.
@@ -46,6 +47,7 @@ plans = {
     'CenterWall': ([0], 440), 'RearWall': ([1], 440),
     'EntryWall': ([2], 440), 'WindowWall': ([3], 440),
     'Floor': ([4], 560), 'Ceiling': ([5], 400),
+    'ShadeCloth': ([3], 560), 'ShadeRail': ([3, 0, 1, 4, 5], 480),
     'Window': ([3, 0, 1, 4, 5], 510), 'Door': ([2, 0, 1, 4, 5], 520),
     'Headwall': ([0, 1, 2, 3, 4, 5], 670), 'ServiceRail': ([0, 2, 3, 4, 5], 840),
     'FrontPlates': ([0], 600), 'RearPlates': ([1], 500),
@@ -58,6 +60,9 @@ def assembly(ob):
     if prefix == '01':
         return {'Bed wall': 'CenterWall', 'Media wall': 'RearWall',
                 'Plank underlay': 'Floor', 'Entry wall': 'EntryWall'}.get(ob.name, 'WindowWall')
+    if prefix == '04':
+        return {'Sheer alternating shade': 'ShadeCloth', 'Bottom rail': 'ShadeRail',
+                'Sky behind glazing': None}.get(ob.name, 'Window')
     if prefix == '03':
         x, y = ob.location.xy
         if abs(x) > abs(y):
@@ -67,13 +72,16 @@ def assembly(ob):
         if ob.location.x > 0:
             return 'RearPlates'
         return 'ServiceRail' if abs(ob.location.y) < .42 else 'FrontPlates'
-    return {'02':'Floor', '04':'Window', '05':'Ceiling', '06':'Headwall',
+    return {'02':'Floor', '05':'Ceiling', '06':'Headwall',
             '08':'Artwork', '09':'Television', '10':'Door'}[prefix]
 
 
 for ob in scene.objects:
     if ob.type in {'MESH', 'CURVE'}:
-        groups.setdefault(assembly(ob), []).append(ob)
+        # The sky lights the bake. Godot supplies the actual exterior beyond the jambs.
+        label = assembly(ob)
+        if label:
+            groups.setdefault(label, []).append(ob)
         ob.visible_camera = False
 print('Baking', sum(map(len, groups.values())), 'parts in', len(groups), 'assemblies', flush=True)
 lens.type = 'ORTHO'
@@ -176,7 +184,7 @@ with TemporaryDirectory() as tmp:
         if preview:
             density = int(density*.34)
         print(label, len(members), 'pieces', len(faces), 'triangles', flush=True)
-        tiles = {s: photograph(center,coords,s,density,Path(tmp)/f'view{s}.png',len(sides)>1 or label.endswith('Plates'))
+        tiles = {s: photograph(center,coords,s,density,Path(tmp)/f'view{s}.png',len(sides)>1 or label.endswith('Plates') or label == 'ShadeCloth')
                  for s in sides}
         path = Path(tmp)/(label+'.png')
         mapping = pack(label, tiles, path)

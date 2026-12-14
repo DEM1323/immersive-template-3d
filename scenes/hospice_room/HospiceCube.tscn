@@ -4,6 +4,8 @@
 [ext_resource type="Script" path="res://scenes/hospice_room/hospice_cube.gd" id="Script"]
 [ext_resource type="PackedScene" path="res://assets/hospice_room/cube/HospiceCube.glb" id="Geometry"]
 
+[ext_resource type="PackedScene" path="res://scenes/hospice_room/GardenWindow.tscn" id="Garden"]
+
 [node name="HospiceCube" type="Node3D"]
 script = ExtResource("Script")
 
@@ -14,5 +16,8 @@ position = Vector3(0, 0.357, 0)
 
 [node name="Contents" parent="Perspective" instance=ExtResource("Geometry")]
 rotation_degrees = Vector3(0, -90, 0)
+
+[node name="GardenWindow" parent="Perspective/Contents" instance=ExtResource("Garden")]
+position = Vector3(-0.6, 1.174, -2.0955)
 
 [editable path="Perspective/Contents"]

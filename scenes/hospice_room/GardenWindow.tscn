@@ -1,0 +1,110 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/hospice_room/garden_window.gd" id="Window"]
+[ext_resource type="Script" path="res://scripts/core/immersive_interactable_3d.gd" id="Touch"]
+[ext_resource type="VideoStream" path="res://assets/hospice_room/cube/backyard.ogv" id="Video"]
+
+[ext_resource type="Shader" path="res://scenes/hospice_room/window_trim.gdshader" id="TrimShader"]
+
+[sub_resource type="ShaderMaterial" id="Trim"]
+shader = ExtResource("TrimShader")
+
+[sub_resource type="BoxMesh" id="Jamb"]
+material = SubResource("Trim")
+size = Vector3(0.044, 1.88, 0.182)
+
+[sub_resource type="BoxMesh" id="Sash"]
+material = SubResource("Trim")
+size = Vector3(2.15, 0.055, 0.15)
+
+[sub_resource type="BoxShape3D" id="TapArea"]
+size = Vector3(2.21, 1.93, 0.04)
+
+[sub_resource type="QuadMesh" id="Garden"]
+size = Vector2(3.12, 2.288)
+
+[sub_resource type="StandardMaterial3D" id="Wood"]
+shading_mode = 0
+albedo_color = Color(0.82, 0.745, 0.615, 1)
+
+[sub_resource type="StandardMaterial3D" id="Shadow"]
+shading_mode = 0
+albedo_color = Color(0.42, 0.35, 0.26, 1)
+
+[sub_resource type="BoxMesh" id="Stile"]
+material = SubResource("Wood")
+size = Vector3(0.036, 1.94, 0.027)
+
+[sub_resource type="BoxMesh" id="Bead"]
+material = SubResource("Shadow")
+size = Vector3(0.052, 1.94, 0.016)
+
+[sub_resource type="BoxMesh" id="Rail"]
+material = SubResource("Wood")
+size = Vector3(2.18, 0.038, 0.024)
+
+[sub_resource type="BoxMesh" id="Edge"]
+material = SubResource("Shadow")
+size = Vector3(2.18, 0.056, 0.012)
+
+[node name="GardenWindow" type="Node3D"]
+script = ExtResource("Window")
+
+[node name="TouchTarget" type="StaticBody3D" parent="."]
+position = Vector3(0, 0, 0.045)
+script = ExtResource("Touch")
+
+[node name="Shape" type="CollisionShape3D" parent="TouchTarget"]
+shape = SubResource("TapArea")
+
+[node name="View" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0, -0.174)
+mesh = SubResource("Garden")
+cast_shadow = 0
+
+[node name="LeftJamb" type="MeshInstance3D" parent="."]
+position = Vector3(-1.081, 0, -0.088)
+mesh = SubResource("Jamb")
+
+[node name="RightJamb" type="MeshInstance3D" parent="."]
+position = Vector3(1.081, 0, -0.088)
+mesh = SubResource("Jamb")
+
+[node name="LowerSash" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.908, -0.082)
+mesh = SubResource("Sash")
+
+[node name="UpperSash" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.908, -0.082)
+mesh = SubResource("Sash")
+
+[node name="LeftBead" type="MeshInstance3D" parent="."]
+position = Vector3(-0.372, 0, -0.126)
+mesh = SubResource("Bead")
+
+[node name="RightBead" type="MeshInstance3D" parent="."]
+position = Vector3(0.372, 0, -0.126)
+mesh = SubResource("Bead")
+
+[node name="LeftStile" type="MeshInstance3D" parent="."]
+position = Vector3(-0.372, 0, -0.108)
+mesh = SubResource("Stile")
+
+[node name="RightStile" type="MeshInstance3D" parent="."]
+position = Vector3(0.372, 0, -0.108)
+mesh = SubResource("Stile")
+
+[node name="TransomEdge" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.51, -0.12)
+mesh = SubResource("Edge")
+
+[node name="Transom" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.51, -0.105)
+mesh = SubResource("Rail")
+
+[node name="GardenVideo" type="VideoStreamPlayer" parent="."]
+visible = false
+mouse_filter = 2
+stream = ExtResource("Video")
+volume_db = -80.0
+loop = true
