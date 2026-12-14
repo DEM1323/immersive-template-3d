@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://Player.tscn" id="Player"]
+[ext_resource type="Script" path="res://scenes/hospice_room/hospice_cube.gd" id="Script"]
+[ext_resource type="PackedScene" path="res://assets/hospice_room/cube/HospiceCube.glb" id="Geometry"]
+
+[node name="HospiceCube" type="Node3D"]
+script = ExtResource("Script")
+
+[node name="Player" parent="." instance=ExtResource("Player")]
+
+[node name="Perspective" type="Node3D" parent="."]
+position = Vector3(0, 0.357, 0)
+
+[node name="Contents" parent="Perspective" instance=ExtResource("Geometry")]
+rotation_degrees = Vector3(0, -90, 0)
+
+[editable path="Perspective/Contents"]
