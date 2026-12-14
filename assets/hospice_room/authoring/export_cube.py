@@ -50,7 +50,10 @@ plans = {
     'ShadeCloth': ([3], 560), 'ShadeRail': ([3, 0, 1, 4, 5], 480),
     'Window': ([3, 0, 1, 4, 5], 510), 'Door': ([2, 0, 1, 4, 5], 520),
     'Headwall': ([0, 1, 2, 3, 4, 5], 670), 'ServiceRail': ([0, 2, 3, 4, 5], 840),
-    'FrontPlates': ([0], 600), 'RearPlates': ([1], 500),
+    'CallStation': ([0], 840), 'BedSwitch': ([0], 840), 'ServiceKey': ([0], 840),
+    **{f'BedOutlet{i}': ([0], 840) for i in range(1, 5)},
+    'BackOutlet1': ([1], 840), 'BackOutlet2': ([1], 840),
+    'EntrySwitch': ([2], 840), 'EntryThermostat': ([2], 840),
     'Artwork': ([0, 2, 3, 4, 5], 740), 'Television': ([1, 2, 3, 4, 5], 610),
 }
 
@@ -70,8 +73,21 @@ def assembly(ob):
         return 'EntryWall' if y < 0 else 'WindowWall'
     if prefix == '07':
         if ob.location.x > 0:
-            return 'RearPlates'
-        return 'ServiceRail' if abs(ob.location.y) < .42 else 'FrontPlates'
+            return 'BackOutlet1' if ob.location.y > 0 else 'BackOutlet2'
+        if abs(ob.location.y) < .42:
+            return 'ServiceRail'
+        if ob.location.z < .6:
+            centers = (-1.73, -.78, .78, 1.02)
+            index = min(range(4), key=lambda i: abs(centers[i] - ob.location.y))
+            return f'BedOutlet{index+1}'
+        if ob.location.y > 0:
+            return 'ServiceKey'
+        return 'BedSwitch' if ob.location.z < 1.2 else 'CallStation'
+    if prefix == '10':
+        if ob.name.startswith(('Thermostat', 'Inset dial', 'Set point key')):
+            return 'EntryThermostat'
+        if ob.name.startswith(('Switch plate', 'Rocker')):
+            return 'EntrySwitch'
     return {'02':'Floor', '05':'Ceiling', '06':'Headwall',
             '08':'Artwork', '09':'Television', '10':'Door'}[prefix]
 
@@ -172,10 +188,18 @@ def make_mesh(label, vertices, faces, center, density, mapping, path):
     return mesh
 
 
+# Only the three large wall installations have their shadows remapped with
+# the wall shader. Bake clean plaster behind the other independent meshes.
+detachable = [ob for label, members in groups.items()
+              if label not in ('Headwall', 'Television') and not label.endswith('Wall')
+              and label not in ('Floor', 'Ceiling', 'ShadeCloth', 'ShadeRail', 'Window')
+              for ob in members]
 with TemporaryDirectory() as tmp:
     meshes = []
     for label, (sides, density) in plans.items():
         members = groups.pop(label)
+        for ob in detachable:
+            ob.hide_render = label in ('CenterWall', 'RearWall', 'EntryWall', 'Floor')
         for ob in members:
             ob.visible_camera = True
         vertices, faces = collection_mesh(members)
@@ -184,7 +208,7 @@ with TemporaryDirectory() as tmp:
         if preview:
             density = int(density*.34)
         print(label, len(members), 'pieces', len(faces), 'triangles', flush=True)
-        tiles = {s: photograph(center,coords,s,density,Path(tmp)/f'view{s}.png',len(sides)>1 or label.endswith('Plates') or label == 'ShadeCloth')
+        tiles = {s: photograph(center,coords,s,density,Path(tmp)/f'view{s}.png',len(sides)>1 or members[0] in detachable or label == 'ShadeCloth')
                  for s in sides}
         path = Path(tmp)/(label+'.png')
         mapping = pack(label, tiles, path)

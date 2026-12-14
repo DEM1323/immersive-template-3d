@@ -4,8 +4,7 @@ extends Node3D
 ## wall feeds share the same eye, with no changes to the physical rig.
 const PROFILE := "user://hospice_cube.cfg"
 const CENTER_HEIGHT := 1.143
-const WALL_DISTANCE := 2.0955
-const WALL_SHADER := preload("res://scenes/hospice_room/fixture_wall.gdshader")
+const Fixtures := preload("res://scenes/hospice_room/fixture_layout.gd")
 const CONTROLS := {
 	"lateral": ["Right / left", -1.25, 1.25, 0.005, 0.0, "m"],
 	"depth_offset": ["Toward headwall", -1.25, 1.25, 0.005, 0.0, "m"],
@@ -13,12 +12,11 @@ const CONTROLS := {
 	"turn": ["Turn right", -180.0, 180.0, 0.1, 0.0, "deg"],
 	"tilt": ["Tilt up", -45.0, 45.0, 0.1, 0.0, "deg"],
 	"room_scale": ["Room scale", 0.8, 1.6, 0.01, 1.0, "x"],
-	"fixtures": ["Fixture size", 60, 100, 1, 80, "%"],
+	"fixtures": ["Group size", Fixtures.MIN_SIZE, Fixtures.MAX_SIZE, 1, 80, "%"],
 }
 
 var settings: Dictionary = {}
-var _mounts: Dictionary[Node3D, Vector3] = {}
-var _walls: Array[ShaderMaterial] = []
+var fixtures := Fixtures.new()
 var _notice: Label
 var _fade: Tween
 
@@ -37,45 +35,19 @@ func _ready() -> void:
 		if not (value is float or value is int) or not is_finite(value):
 			value = spec[4]
 		settings[key] = clampf(value, spec[1], spec[2])
+	for key in Fixtures.ITEMS:
+		if not config.has_section_key("fixtures", key):
+			continue
+		var size: Variant = config.get_value("fixtures", key)
+		if (size is float or size is int) and is_finite(size):
+			fixtures.overrides[key] = clampf(size, Fixtures.MIN_SIZE, Fixtures.MAX_SIZE)
 	if OS.has_feature("web"):
 		var percent := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('fixtures')"))
 		if percent.is_valid_float() and is_finite(percent.to_float()):
 			settings.fixtures = clampf(percent.to_float(), CONTROLS.fixtures[1], CONTROLS.fixtures[2])
-	_mount("CenterWall", Vector3(-WALL_DISTANCE, 1.35, 0),
-			["Headwall", "ServiceRail", "Artwork", "FrontPlates"])
-	_mount("RearWall", Vector3(WALL_DISTANCE, 1.35, 0), ["Television", "RearPlates"])
-	_mount("WindowWall", Vector3(-0.6, 1.5, -WALL_DISTANCE),
-			["Window", "ShadeCloth", "ShadeRail", "GardenWindow"])
+			fixtures.overrides.clear()
+	fixtures.mount($Perspective/Contents)
 	apply_view(false)
-
-
-func _mount(wall_name: String, anchor: Vector3, parts: Array[String]) -> void:
-	var contents := $Perspective/Contents
-	var wall := contents.get_node(wall_name) as MeshInstance3D
-	var original := wall.get_active_material(0) as StandardMaterial3D
-	var material := ShaderMaterial.new()
-	material.shader = WALL_SHADER
-	material.set_shader_parameter("bake", original.albedo_texture)
-	material.set_shader_parameter("window_wall", wall_name == "WindowWall")
-	material.set_shader_parameter("pivot", Vector2(anchor.x if wall_name == "WindowWall" else 0.0, anchor.y))
-	wall.material_override = material
-	_walls.append(material)
-	# Preserve Blender coordinates inside each group, including the moving shade.
-	var group := Node3D.new()
-	group.name = wall_name + "Fixtures"
-	contents.add_child(group)
-	for part in parts:
-		contents.get_node(part).reparent(group, false)
-	_mounts[group] = anchor
-
-
-func _resize_fixtures() -> void:
-	var factor: float = settings.fixtures / 100.0
-	for group in _mounts:
-		group.position = _mounts[group] * (1.0 - factor)
-		group.scale = Vector3.ONE * factor
-	for wall in _walls:
-		wall.set_shader_parameter("fixture_scale", factor)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -91,7 +63,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_:
 			return
 	get_viewport().set_input_as_handled()
-	_resize_fixtures()
+	fixtures.resize(settings.fixtures)
 	if not _notice:
 		_notice = Label.new()
 		_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -113,11 +85,13 @@ func save_view() -> Error:
 	var config := ConfigFile.new()
 	for key in CONTROLS:
 		config.set_value("perspective", key, settings[key])
+	for key in fixtures.overrides:
+		config.set_value("fixtures", key, fixtures.overrides[key])
 	return config.save(PROFILE)
 
 
 func apply_view(matched: bool) -> void:
-	_resize_fixtures()
+	fixtures.resize(settings.fixtures)
 	var size: float = settings.room_scale
 	# Keep the eye inside a scaled room, with space for the ceiling fixtures.
 	settings.source_height = minf(settings.source_height, 2.286 * size - 0.12)

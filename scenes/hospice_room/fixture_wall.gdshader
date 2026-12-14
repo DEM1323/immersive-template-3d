@@ -5,6 +5,7 @@ uniform sampler2D bake : source_color, filter_linear_mipmap, repeat_disable;
 uniform bool window_wall;
 uniform vec2 pivot;
 uniform float fixture_scale = 1.0;
+uniform float shadow_width = 1.5;
 varying vec2 wall_point;
 
 // Single orthographic wall maps in export_cube.py, in metres from the floor.
@@ -59,12 +60,13 @@ void fragment() {
 			color *= 1.0 - 0.33 * exp(-shadow * 22.0);
 		} else {
 			// The baked contact shadows must track the 3D fixtures exactly.
-			float x = sign(p.x) * margin(abs(p.x), 2.025, 2.0955);
+			float x = sign(p.x) * margin(abs(p.x), shadow_width, 2.0955);
 			x = clamp(x, -2.085, 2.085);
 			float y = p.y - pivot.y;
 			float edge = y < 0.0 ? 0.127 : 2.1255;
 			float span = abs(edge - pivot.y);
-			y = pivot.y + sign(y) * margin(abs(y), span - 0.13, span);
+			float inset = y < 0.0 ? 0.6 : span - 0.13;
+			y = pivot.y + sign(y) * margin(abs(y), inset, span);
 			color = plaster(vec2(x, y));
 		}
 	}

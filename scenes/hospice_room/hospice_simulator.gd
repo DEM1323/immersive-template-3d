@@ -6,6 +6,10 @@ const MOUSE_POINTER := -2
 
 var _cube: Cube
 var _feedback: Label
+var _fixture_choice: OptionButton
+var _fixture_slider: HSlider
+var _fixture_default: Button
+var _selected := "Headwall"
 var _tap_start := Vector2.ZERO
 var _pointer := -1
 
@@ -43,10 +47,31 @@ func _configure_controls() -> void:
 	if not _cube:
 		super()
 		return
-	_heading("Room perspective")
-	for key in Cube.CONTROLS:
-		var spec: Array = Cube.CONTROLS[key]
-		_number(key, spec[0], spec[1], spec[2], spec[3], _cube.settings[key], spec[5], _changed)
+	_heading("Fixture size")
+	var labels := []
+	for item in Cube.Fixtures.ITEMS.values():
+		labels.append(item[0])
+	_fixture_choice = _choices("Edit", labels, _select_fixture)
+	_fixture_choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fixture_slider = HSlider.new()
+	_fixture_slider.min_value = Cube.Fixtures.MIN_SIZE
+	_fixture_slider.max_value = Cube.Fixtures.MAX_SIZE
+	_fixture_slider.step = 1
+	_fixture_slider.custom_minimum_size.y = 30
+	_panel.add_child(_fixture_slider)
+	_fixture_slider.value_changed.connect(_size_changed)
+	var row := HBoxContainer.new()
+	_panel.add_child(row)
+	_fixture_default = Button.new()
+	_fixture_default.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fixture_default.pressed.connect(_use_default)
+	row.add_child(_fixture_default)
+	var spin := SpinBox.new()
+	_fixture_slider.share(spin)
+	spin.suffix = "%"
+	row.add_child(spin)
+	_inputs["individual"] = spin
+	_refresh_fixture()
 	var actions := HBoxContainer.new()
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	_panel.add_child(actions)
@@ -55,38 +80,69 @@ func _configure_controls() -> void:
 	_button("Window", _face_window, actions)
 	_feedback = Label.new()
 	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_feedback.text = "Affects all four wall feeds."
+	_feedback.text = "Pick a fixture in the room or use Edit."
 	_panel.add_child(_feedback)
+	_heading("Room perspective")
+	for key in Cube.CONTROLS:
+		var spec: Array = Cube.CONTROLS[key]
+		_number(key, spec[0], spec[1], spec[2], spec[3], _cube.settings[key], spec[5], _changed)
 	_heading("Observer")
 	super()
-	_corner_choice.add_item("Headwall")
-	_corner_choice.add_item("Window")
-	for spin in _inputs.values():
-		spin.custom_minimum_size.x = 122
+	for label in ["Entry", "Headwall", "Window", "TV"]:
+		_corner_choice.add_item(label)
+	for input_box in _inputs.values():
+		input_box.custom_minimum_size.x = 122
 	_inputs["distance"].step = 0.0001
 	_inputs["distance"].value = _room.dimensions.z * 0.5
 	_inputs["source_height"].max_value = _height_limit()
 
 
+func _select_fixture(index: int) -> void:
+	_selected = Cube.Fixtures.ITEMS.keys()[index]
+	_face_wall(Cube.Fixtures.ITEMS[_selected][1])
+	_refresh_fixture()
+
+
+func _refresh_fixture() -> void:
+	_fixture_choice.select(Cube.Fixtures.ITEMS.keys().find(_selected))
+	var base: float = _cube.settings.fixtures
+	_fixture_slider.set_value_no_signal(_cube.fixtures.percent(_selected, base))
+	_fixture_default.text = "Use %d%%" % (Cube.Fixtures.DOOR_SIZE if _selected == "Door" else base)
+	_fixture_default.disabled = not _cube.fixtures.overrides.has(_selected)
+
+
+func _size_changed(value: float) -> void:
+	_cube.fixtures.overrides[_selected] = value
+	_cube.fixtures.resize(_cube.settings.fixtures)
+	_fixture_default.disabled = false
+	_feedback.text = "Preview only. Save to keep."
+
+
+func _use_default() -> void:
+	_cube.fixtures.overrides.erase(_selected)
+	_cube.fixtures.resize(_cube.settings.fixtures)
+	_refresh_fixture()
+	_feedback.text = "Preview only. Save to keep."
+
+
 func _face_headwall() -> void:
-	_room.observer.rotation = Vector3.ZERO
-	_corner_choice.select(Room.CORNERS.size())
-	_update_floor_status()
-	_update_status()
+	_face_wall(1)
 
 
 func _face_window() -> void:
-	_room.observer.rotation = Vector3(0, -PI / 2, 0)
-	_corner_choice.select(Room.CORNERS.size() + 1)
+	_select_fixture(Cube.Fixtures.ITEMS.keys().find("Window"))
+
+
+func _face_wall(wall: int) -> void:
+	_room.observer.rotation_degrees = Vector3(0.0, Room.WALL_YAWS[wall], 0.0)
+	_corner_choice.select(Room.CORNERS.size() + wall)
 	_update_floor_status()
 	_update_status()
 
 
 func _select_corner(index: int) -> void:
-	if _cube and index == Room.CORNERS.size() + 1:
-		_face_window()
-	elif _cube and index == Room.CORNERS.size():
-		_face_headwall()
+	if _cube and index >= Room.CORNERS.size():
+		_face_wall(index - Room.CORNERS.size())
 	else:
 		super(index)
 
@@ -107,10 +163,12 @@ func _changed(_new_value: float) -> void:
 	for key in Cube.CONTROLS:
 		_cube.settings[key] = _value(key)
 	_cube.apply_view(_room.mode == Room.Mode.ROOM_MATCHED)
+	_refresh_fixture()
 	_feedback.text = "Preview only. Save to keep."
 
 
 func _reset_view() -> void:
+	_cube.fixtures.overrides.clear()
 	_inputs["source_height"].max_value = 2.1
 	for key in Cube.CONTROLS:
 		_inputs[key].set_value_no_signal(Cube.CONTROLS[key][4])
@@ -187,4 +245,11 @@ func _tap_projected_wall(point: Vector2) -> void:
 		var target := world.direct_space_state.intersect_ray(query)
 		if target.get("collider") is ImmersiveInteractable3D:
 			target.collider.trigger_tap(target.position, index)
+			_selected = "Window"
+		else:
+			var key := _cube.fixtures.pick(eye, ray)
+			if key.is_empty():
+				return
+			_selected = key
+		_refresh_fixture()
 		return
