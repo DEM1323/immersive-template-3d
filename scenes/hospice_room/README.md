@@ -6,6 +6,10 @@ Open `HospiceSimulator.tscn` and press **F6**. The simulator starts facing the h
 
 [Four projector feeds](https://dem1323.github.io/immersive-template-3d/hospice/) | [Window only](https://dem1323.github.io/immersive-template-3d/hospice/?view=window) | [Simulator](https://dem1323.github.io/immersive-template-3d/hospice/?view=simulator)
 
+**Fixture size** defaults to 80% of the Blender model. In the projector feeds or window view, press **-** or **+** to preview changes in steps of five percentage points. The current size appears briefly. Use [70%](https://dem1323.github.io/immersive-template-3d/hospice/?fixtures=70), [80%](https://dem1323.github.io/immersive-template-3d/hospice/?fixtures=80) or [original size](https://dem1323.github.io/immersive-template-3d/hospice/?fixtures=100) for repeatable comparisons. The optional `fixtures` URL parameter overrides the saved value on load and accepts 60 through 100.
+
+To keep a size, adjust **Fixture size** in the simulator and choose **Save view**. Then open the four feeds without the URL override in the same browser profile. The headwall, service rail, art, wall plates, TV and window scale around their wall mounts. The door, trim, room dimensions and camera calibration stay fixed.
+
 Tap or click the right-hand window to raise the shade. Tap anywhere on the exposed window to lower it. A second tap during travel reverses it. In the simulator, choose **Window** first. Dragging to look around is separate from tapping. The silent loop pauses when the shade is down.
 
 The backyard footage comes from [Serene Backyard with Sunlit Foliage and Fence](https://www.pexels.com/video/serene-backyard-with-sunlit-foliage-and-fence-34551328/) by Dominik Gryzbon, used under the [Pexels license](https://www.pexels.com/license/). The in-room version is cropped, color adjusted, crossfaded into an 18-second loop and encoded as silent Ogg Theora. The still is derived from the opening frame. The scene loads both locally.
@@ -18,7 +22,7 @@ For the four projector feeds, run `HospiceCube.tscn` with **F6**. The 4.191 x 4.
 
 **Room perspective** changes all four source feeds together. Positive lateral values move the virtual eye right. Positive depth moves toward the headwall. The turn and tilt fields change the direction of the view. Room scale is relative to the floor center. The default source eye is at 1.143 m, the middle of the projected height. The calibrated cameras stay at 1.5 m. Current rig and Manual compensate by lifting the environment 0.357 m. Room matched starts with a 2.0955 m screen distance and already uses the observer height.
 
-**Save view** stores the six perspective values for the simulator and future runs of the cube scene in `user://hospice_cube.cfg` on this computer. **Reset** previews the defaults. Press **Save view** again to keep them. Observer, physical room and per-wall diagnostic settings are independent and temporary.
+**Save view** stores the six perspective values and fixture size for the simulator and future runs of the cube scene in `user://hospice_cube.cfg` on this computer. **Reset** previews the defaults. Press **Save view** again to keep them. Observer, physical room and per-wall diagnostic settings are independent and temporary.
 
 ## Edit the cube
 
