@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/hospice_room/hospice_web.gd" id="Launch"]
+
+[node name="HospiceWeb" type="Node"]
+script = ExtResource("Launch")
